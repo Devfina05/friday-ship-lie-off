@@ -1,0 +1,1 @@
+I shipped it Friday at 4:59 because the pager only goes off if the alerts work, and the alerts are in this deploy.
