@@ -6,6 +6,7 @@
 //
 // Run:  node main.ts            (writes /output/entry.txt)
 //       node main.ts ./out      (writes ./out/entry.txt — local test)
+//       node main.ts --verify   (checks the entry line only, exits 0 if valid)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,17 +18,38 @@ const LINE =
 
 const MAX_CHARS = 140;
 
-function validate(line: string): void {
-  if (line.length === 0) throw new Error("entry is empty");
+// Shared validation for the entry line, used by the normal run and by
+// --verify. Returns every problem found (empty array = valid).
+function problems(line: string): string[] {
+  const found: string[] = [];
+  if (line.length === 0) found.push("entry is empty");
   if (line.length > MAX_CHARS) {
-    throw new Error(`entry is ${line.length} chars, over the ${MAX_CHARS} limit`);
+    found.push(`entry is ${line.length} chars, over the ${MAX_CHARS} limit`);
   }
-  if (/[\r\n]/.test(line)) throw new Error("entry must be a single line");
-  if (line.trim().length === 0) throw new Error("entry is only whitespace");
+  if (/[\r\n]/.test(line)) found.push("entry must be a single line");
+  if (line.trim().length === 0) found.push("entry is only whitespace");
   // No lone surrogates: the gate reads the file as UTF-8 text.
   if (/[\uD800-\uDFFF]/.test(line.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, ""))) {
-    throw new Error("entry contains unpaired surrogates");
+    found.push("entry contains unpaired surrogates");
   }
+  return found;
+}
+
+function validate(line: string): void {
+  const found = problems(line);
+  if (found.length > 0) throw new Error(found[0]);
+}
+
+// --verify: check the entry line only — exactly one line, within the
+// character limit — and exit 0 on success, 1 on failure. Writes nothing.
+if (process.argv[2] === "--verify") {
+  const issues = problems(LINE);
+  if (issues.length > 0) {
+    for (const issue of issues) console.error(`verify failed: ${issue}`);
+    process.exit(1);
+  }
+  console.log(`verify ok: ${LINE.length} chars, one line, within ${MAX_CHARS}`);
+  process.exit(0);
 }
 
 const outDir = process.argv[2] ?? "/output";
